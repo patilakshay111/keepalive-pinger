@@ -6,8 +6,8 @@ Dark OLED ops dashboard. Google login → every user gets a private, blank dashb
 - Next.js 14 (App Router) + TypeScript + Tailwind
 - Auth.js v4 (`next-auth`) with Google OAuth
 - `@vercel/kv` (Upstash Redis) in production · file fallback (`.data/store.json`) for local dev
-- `vercel.json` Cron (daily safety net) → `GET /api/ping`, plus a free external
-  5-minute ticker (see deploy steps) so free-tier services never sleep.
+- No Vercel Cron — pinging is driven by a free external 5-minute ticker hitting
+  `GET /api/ping` (see deploy steps). Zero plan restrictions.
 
 ## 1. Run locally
 
@@ -34,20 +34,18 @@ Open `http://localhost:3000` → Continue with Google → blank dashboard → **
    - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (add prod redirect `https://YOUR-APP.vercel.app/api/auth/callback/google` in Google Console)
    - `NEXTAUTH_URL=https://YOUR-APP.vercel.app`, `NEXTAUTH_SECRET`
    - `CRON_SECRET` (e.g. `openssl rand -hex 32`)
-5. Deploy. `vercel.json` registers a **daily** cron (`0 0 * * *`) — deliberate:
-   Vercel's Hobby (free) plan **rejects schedules more frequent than daily and fails
-   the whole deployment**. The daily cron is just a safety net.
-6. **For true 5-minute pings on Hobby (required):** free account at
-   [cron-job.org](https://cron-job.org) → New cronjob → Title `KeepAlive ping`,
+5. Deploy. No cron config in `vercel.json` — nothing for any plan to reject.
+6. **Set up the 5-minute ticker (required — this is what does the pinging):**
+   free account at [cron-job.org](https://cron-job.org) → New cronjob →
+   Title `KeepAlive ping`,
    URL `https://YOUR-APP.vercel.app/api/ping?secret=YOUR_CRON_SECRET`, every
    5 minutes. Save, then check History shows HTTP 200. (UptimeRobot with a 5-min
-   HTTP monitor works too.) On **Pro** you can skip this and set `vercel.json`
-   to `"schedule": "*/5 * * * *"`.
+   HTTP monitor works too.)
 
-### Hobby-plan note
-`vercel.json` ships daily so Hobby deploys succeed; the 5-minute cadence comes from
-the free external ticker above. The route also accepts
-`Authorization: Bearer YOUR_CRON_SECRET` and Vercel's own `x-vercel-cron: 1` header.
+### Notes
+- The 5-minute cadence comes entirely from the external ticker above — the app
+  itself is plan-agnostic. The route also accepts
+  `Authorization: Bearer YOUR_CRON_SECRET`.
 
 ## 3. How pinging works
 - `GET /api/ping` loads every user's links, `HEAD`-first with `GET Range: bytes=0-0` fallback, 15s timeout, concurrency 10, `maxDuration 60`.

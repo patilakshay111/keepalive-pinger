@@ -196,7 +196,7 @@ export default function DashboardClient({ user, initialLinks }: Props) {
 
       <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
         <Zap size={13} className="text-secondary" aria-hidden />
-        Vercel Cron pings every link every 5 minutes · statuses refresh here every 60s
+        KeepAlive pings every link every 5 minutes · statuses refresh here every 60s
       </p>
 
       {links.length === 0 ? (

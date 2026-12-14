@@ -55,7 +55,7 @@ export default async function Home() {
             {[
               { k: "5 min", v: "ping cadence" },
               { k: "~1 KB", v: "per ping (HEAD)" },
-              { k: "24/7", v: "Vercel Cron" },
+              { k: "24/7", v: "auto-ping ticker" },
             ].map((s) => (
               <div key={s.v} className="rounded-2xl border border-border bg-card p-4">
                 <dt className="text-xl font-extrabold text-secondary">{s.k}</dt>
@@ -134,7 +134,7 @@ export default async function Home() {
       </section>
 
       <footer className="mt-14 flex flex-col items-start justify-between gap-3 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center">
-        <p>KeepAlive · Vercel Cron + NextAuth + KV · production-ready.</p>
+        <p>KeepAlive · NextAuth + KV + external 5-min ticker · production-ready.</p>
         <p>Hobby plan note: Vercel limits crons — use the README external-cron fallback if needed.</p>
       </footer>
     </main>
