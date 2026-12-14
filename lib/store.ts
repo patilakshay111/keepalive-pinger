@@ -84,9 +84,9 @@ const USERS_KEY = "keepalive:users";
 export async function getUserLinks(email: string): Promise<MonitoredLink[]> {
   const key = normalizeEmail(email);
   if (!key) return [];
-  if (kvConfigured) {
+  if (kvConfig()) {
     const kv = await getKv();
-    const links = await kv.get<MonitoredLink[]>(linksKey(key));
+    const links = (await kv.get(linksKey(key))) as MonitoredLink[] | null;
     return Array.isArray(links) ? links : [];
   }
   const store = await readFileStore();
@@ -98,7 +98,7 @@ export async function saveUserLinks(
   links: MonitoredLink[]
 ): Promise<void> {
   const key = normalizeEmail(email);
-  if (kvConfigured) {
+  if (kvConfig()) {
     const kv = await getKv();
     await kv.set(linksKey(key), links);
     await kv.sadd(USERS_KEY, key);
@@ -111,9 +111,9 @@ export async function saveUserLinks(
 }
 
 export async function getAllUserEmails(): Promise<string[]> {
-  if (kvConfigured) {
+  if (kvConfig()) {
     const kv = await getKv();
-    const members = await kv.smembers(USERS_KEY);
+    const members = (await kv.smembers(USERS_KEY)) as unknown;
     return Array.isArray(members) ? members.filter(Boolean) : [];
   }
   const store = await readFileStore();
