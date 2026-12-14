@@ -3,9 +3,30 @@ import { getSessionSafe } from "@/lib/auth";
 import SignInButton from "./SignInButton";
 import { Activity, Timer, ShieldCheck, Plus, ArrowRight, Radio, AlertTriangle } from "lucide-react";
 
-export default async function Home() {
+const OAUTH_ERROR_MESSAGES: Record<string, string> = {
+  OAuthSignin:
+    "Google sign-in couldn't start. Usually GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are wrong, or the redirect URI is missing in Google Console.",
+  OAuthCallback:
+    "Google sent you back but the callback failed. Check the redirect URI matches exactly in Google Console (https://keepalive-pinger-tan.vercel.app/api/auth/callback/google) and NEXTAUTH_URL is https://keepalive-pinger-tan.vercel.app on Vercel.",
+  OAuthAccountNotLinked:
+    "This email is already linked to a different sign-in method. Use the original method.",
+  AccessDenied:
+    "Google denied access. If the app isn't published, your email must be in Audience → Test users.",
+  Configuration:
+    "Server auth is misconfigured. Check the Vercel environment variables.",
+};
+
+export default async function Home({
+  searchParams,
+}: {
+  searchParams?: { error?: string };
+}) {
   const { session, configError } = await getSessionSafe();
   if (session?.user?.email) redirect("/dashboard");
+  const errorCode = searchParams?.error;
+  const oauthError = errorCode
+    ? (OAUTH_ERROR_MESSAGES[errorCode] ?? `Sign-in failed (code: ${errorCode}). Try again; if it repeats, check the Vercel runtime logs.`)
+    : null;
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-5 pb-16 pt-6 sm:px-8">
@@ -18,6 +39,18 @@ export default async function Home() {
           <p className="text-foreground">
             <span className="font-bold">Server misconfigured: </span>
             {configError}
+          </p>
+        </div>
+      )}
+      {oauthError && (
+        <div
+          role="alert"
+          className="mb-5 flex items-start gap-3 rounded-2xl border border-accent/50 bg-accent/10 px-4 py-3 text-sm"
+        >
+          <AlertTriangle size={18} className="mt-0.5 shrink-0 text-accent" aria-hidden />
+          <p className="text-foreground">
+            <span className="font-bold">Sign-in failed{errorCode ? ` (${errorCode})` : ""}: </span>
+            {oauthError}
           </p>
         </div>
       )}
