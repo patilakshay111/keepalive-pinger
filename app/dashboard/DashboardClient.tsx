@@ -347,6 +347,9 @@ export default function DashboardClient({ user, initialLinks, ephemeralStorage }
             Every Google account starts empty. Tap the <span className="font-semibold text-foreground">+ Add link</span>{" "}
             button and paste your first <span className="text-foreground">.onrender.com</span> URL.
           </p>
+          <p className="mt-3 rounded-xl border border-border bg-background px-3 py-2 font-mono text-xs text-secondary">
+            e.g. https://my-api.onrender.com
+          </p>
           <button
             type="button"
             onClick={() => setModalOpen(true)}
@@ -496,6 +499,31 @@ export default function DashboardClient({ user, initialLinks, ephemeralStorage }
               inputMode="url"
               className="mt-1.5 w-full rounded-xl border border-border bg-background px-3.5 py-3 text-sm outline-none transition placeholder:text-muted-foreground/60 focus:border-ring"
             />
+
+            <p className="mt-1.5 font-mono text-[11px] text-muted-foreground">
+              e.g. <span className="text-secondary">https://my-api.onrender.com</span>
+            </p>
+            <details className="mt-2.5 rounded-xl border border-border bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+              <summary className="cursor-pointer font-semibold text-foreground">
+                Where do I find my URL?
+              </summary>
+              <ul className="mt-2 list-disc space-y-1.5 pl-5 leading-relaxed">
+                <li>
+                  <span className="font-semibold text-foreground">Render:</span> open your
+                  dashboard → your Web Service → copy the{" "}
+                  <span className="text-foreground">.onrender.com</span> URL shown at the top.
+                </li>
+                <li>
+                  <span className="font-semibold text-foreground">Any host works:</span> Railway,
+                  Fly.io, Koyeb… paste any public <span className="text-foreground">https://</span> URL.
+                </li>
+                <li>
+                  Tip: your app&apos;s root or a lightweight{" "}
+                  <span className="text-foreground">/health</span> endpoint is ideal — each ping
+                  downloads only ~1 KB.
+                </li>
+              </ul>
+            </details>
 
             <label className="mt-4 block text-xs font-semibold text-muted-foreground" htmlFor="ka-name">
               Friendly name <span className="font-normal">(optional)</span>

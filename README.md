@@ -1,70 +1,156 @@
-# KeepAlive — ping Render links every 5 minutes
+# KeepAlive — never let Render sleep
 
-Dark OLED ops dashboard. Google login → every user gets a private, blank dashboard → `+ Add link` → Vercel Cron pings all links every 5 min so free-tier services never sleep.
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/patilakshay111/keepalive-pinger)
+[![Next.js](https://img.shields.io/badge/Next.js-14-black?logo=next.js)](https://nextjs.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
+![Free tier](https://img.shields.io/badge/cost-%240%20forever-brightgreen)
 
-## Stack
-- Next.js 14 (App Router) + TypeScript + Tailwind
-- Auth.js v4 (`next-auth`) with Google OAuth
-- `@vercel/kv` (Upstash Redis) in production · file fallback (`.data/store.json`) for local dev
-- No Vercel Cron — pinging is driven by a free external 5-minute ticker hitting
-  `GET /api/ping` (see deploy steps). Zero plan restrictions.
+**Live demo:** https://keepalive-pinger-tan.vercel.app
 
-## 1. Run locally
+Add your `*.onrender.com` links once. KeepAlive pings each one **every 5 minutes** so
+free-tier services never cold-start. Every Google account gets a **private dashboard** —
+no shared lists, no seeing other users' links.
+
+> **100% free stack:** Vercel Hobby ($0) + Upstash Redis free tier ($0) + cron-job.org ($0).
+> No Vercel Cron involved — pinging is driven by a free external ticker, so there are
+> no plan restrictions.
+
+---
+
+## Screenshots
+
+| Landing (Google sign-in) | Dashboard (your links) | Mobile |
+| --- | --- | --- |
+| ![Landing page](docs/screenshots/landing.png) | ![Dashboard](docs/screenshots/dashboard.png) | ![Mobile view](docs/screenshots/mobile.png) |
+
+> To refresh these: open the live site, capture at 1440px (landing, dashboard) and
+> 390px (mobile), and save as the filenames above.
+
+---
+
+## Features
+
+- **Official Google sign-in button** (NextAuth v4 + Google OAuth) — white button, brand G logo
+- **Per-user private dashboards** — every Google account starts with a blank page
+- **+ Add link modal** — Zod-validated, auto-prefixes `https://`, dedupes, 50 links/account cap
+- **5-minute pinging** — `HEAD`-first with `GET Range` fallback (~1 KB per ping), 15s timeout, concurrency 10
+- **Live status cards** — site favicon, Online/Down/Pending pill, latency, last-checked, fail-streak warning
+- **Ping now / Ping all** manual controls + auto-refresh every 60s
+- **Graceful misconfiguration UI** — missing env vars render a readable banner naming the exact variable instead of a `digest` 500
+- **PWA-ready** — SVG + PNG favicons, Apple touch icon (Add to Home Screen), web manifest, OLED dark theme
+
+## How it works
+
+```
+cron-job.org (every 5 min)
+   │  GET /api/ping?secret=…
+   ▼
+Next.js API ──► pings EVERY user's links (HEAD → light GET, 15s timeout, x10 parallel)
+   │
+   ├──► Upstash Redis (KV_REST_API_* or UPSTASH_REDIS_REST_*) — per-user link lists
+   │    (local dev: .data/store.json file · Vercel without KV: /tmp ephemeral + banner)
+   │
+Dashboard ──► GET /api/links (own links) · POST /api/links (add + immediate ping)
+              POST /api/ping-now (single) · POST /api/ping (ping all mine)
+              DELETE /api/links/[id]
+```
+
+## Tech stack
+
+| Layer | Choice |
+| --- | --- |
+| Framework | Next.js 14 (App Router) + TypeScript + Tailwind CSS |
+| Auth | NextAuth v4 (Auth.js), Google Provider, JWT sessions |
+| Storage | `@vercel/kv` — accepts `KV_REST_API_*` **or** `UPSTASH_REDIS_REST_*` |
+| Scheduler | cron-job.org (free) hitting `GET /api/ping` — no Vercel Cron |
+| Icons | Lucide (no emoji icons) · Inter font · OLED dark theme (`#0F172A`) |
+| Validation | Zod on every input |
+
+## Environment variables
+
+| Variable | Where | Required | Notes |
+| --- | --- | --- | --- |
+| `GOOGLE_CLIENT_ID` | Google Console → Auth Platform → Clients | ✅ | Web client |
+| `GOOGLE_CLIENT_SECRET` | same | ✅ | Re-paste after any Reset; no spaces |
+| `NEXTAUTH_URL` | Vercel env | ✅ | `https://YOUR-APP.vercel.app` (prod) / `http://localhost:3000` (local) |
+| `NEXTAUTH_SECRET` | Vercel env | ✅ | `openssl rand -base64 32` — never commit |
+| `CRON_SECRET` | Vercel env + cron-job.org URL | ✅ | `openssl rand -hex 32` — protects `/api/ping` |
+| `KV_REST_API_URL` / `KV_REST_API_TOKEN` **or** `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Vercel Storage connect | ✅ prod | Auto-injected when you connect Upstash Redis |
+
+## Run locally
 
 ```bash
-cd keepalive
-cp .env.example .env.local
+git clone https://github.com/patilakshay111/keepalive-pinger.git
+cd keepalive-pinger
+cp .env.example .env.local   # then fill the 4 secrets (KV not needed locally)
 npm install
-npm run dev
+npm run dev                  # → http://localhost:3000
 ```
 
-Fill `.env.local`:
-- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — [Google Cloud Console → Credentials → OAuth client (Web)](https://console.cloud.google.com/apis/credentials). Authorized redirect: `http://localhost:3000/api/auth/callback/google`
-- `NEXTAUTH_URL=http://localhost:3000`, `NEXTAUTH_SECRET` (any `openssl rand -base64 32`)
-- KV vars optional locally (file store is used). `CRON_SECRET` optional locally.
+Google setup (one-time): [console.cloud.google.com](https://console.cloud.google.com) →
+new project → **Auth Platform → Get Started** (External) → **Clients → Create Client (Web)** →
+origins `http://localhost:3000` + redirect `http://localhost:3000/api/auth/callback/google` →
+copy ID + secret into `.env.local` → restart dev server.
 
-Open `http://localhost:3000` → Continue with Google → blank dashboard → **+ Add link**.
+## Deploy to production (checklist)
 
-## 2. Deploy to Vercel (production)
+1. **Import repo in Vercel** (framework: Next.js, root: `./`). Ignore any cron warnings — `vercel.json` has no crons.
+2. **Storage → Create → Upstash Redis (Free) → Connect** to the project (ticks Production/Preview/Development).
+3. **Settings → Environment Variables** — add all 5 vars above (Production checked).
+4. Google Console → add prod redirect: `https://YOUR-APP.vercel.app/api/auth/callback/google`. Optional: Branding → home/privacy/terms URLs → **Audience → Publish app** (skips test users; non-sensitive scopes need no verification).
+5. **Deployments → Redeploy** (env vars only apply to new deployments).
+6. **cron-job.org** → new cronjob → `https://YOUR-APP.vercel.app/api/ping?secret=YOUR_CRON_SECRET` → every 5 min → confirm HTTP 200 in History.
+7. Log in → add a link → watch "Checked" stay fresh. Amber banner in dashboard = KV not active yet.
 
-1. Push this folder to GitHub (as its own repo or subfolder).
-2. Vercel → New Project → import it. Framework preset: Next.js.
-3. **Storage → Create KV (Upstash Redis)** and connect to the project — this populates `KV_REST_API_URL` / `KV_REST_API_TOKEN`. Required: without KV each serverless instance has isolated storage and cron can't see users' links.
-4. Environment variables:
-   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (add prod redirect `https://YOUR-APP.vercel.app/api/auth/callback/google` in Google Console)
-   - `NEXTAUTH_URL=https://YOUR-APP.vercel.app`, `NEXTAUTH_SECRET`
-   - `CRON_SECRET` (e.g. `openssl rand -hex 32`)
-5. Deploy. No cron config in `vercel.json` — nothing for any plan to reject.
-6. **Set up the 5-minute ticker (required — this is what does the pinging):**
-   free account at [cron-job.org](https://cron-job.org) → New cronjob →
-   Title `KeepAlive ping`,
-   URL `https://YOUR-APP.vercel.app/api/ping?secret=YOUR_CRON_SECRET`, every
-   5 minutes. Save, then check History shows HTTP 200. (UptimeRobot with a 5-min
-   HTTP monitor works too.)
+## API reference
 
-### Notes
-- The 5-minute cadence comes entirely from the external ticker above — the app
-  itself is plan-agnostic. The route also accepts
-  `Authorization: Bearer YOUR_CRON_SECRET`.
+| Method & path | Auth | Purpose |
+| --- | --- | --- |
+| `GET /api/links` | session | List own links |
+| `POST /api/links` `{url, name?}` | session | Add link + immediate first ping (201) |
+| `DELETE /api/links/[id]` | session | Remove link |
+| `POST /api/ping-now` `{id}` | session | Ping one link now |
+| `POST /api/ping` | session | Ping all own links (dashboard "Ping all") |
+| `GET /api/ping` | `?secret=` / `Bearer` / `x-vercel-cron` | Cron: ping **all** users' links (401 without secret) |
 
-## 3. How pinging works
-- `GET /api/ping` loads every user's links, `HEAD`-first with `GET Range: bytes=0-0` fallback, 15s timeout, concurrency 10, `maxDuration 60`.
-- Result (`up/down`, status code, latency, timestamp) is written back per link; dashboard polls `/api/links` every 60s.
-- Adding a link (`POST /api/links`) validates with Zod, normalizes missing `https://`, dedupes, caps at 50/user, and pings immediately so the card isn't blank.
-- `POST /api/ping-now` = manual per-card "Ping now" (authenticated).
-- `DELETE /api/links/[id]` removes a link.
+Ping semantics: `HEAD` first (cheap), `GET Range: bytes=0-0` fallback for hosts rejecting HEAD,
+15s abort timeout, status/latency/timestamp + `consecutiveFails` written back per link.
 
-## 4. Design system (ui-ux-pro-max)
-OLED dark ops theme: bg `#0F172A`, card `#111827`, muted `#1E293B`, border `#334155`, primary `#16A34A`, secondary `#22C55E`, accent `#DC2626`, Inter font, Lucide icons only (no emoji icons), visible focus rings, `prefers-reduced-motion` respected, responsive at 375/768/1024/1440.
+## Project structure
 
-## 5. Project layout
 ```
-app/page.tsx                  landing + Google sign-in
-app/dashboard/                protected per-user dashboard (+ modal, cards, stats)
-app/api/links/route.ts        GET list · POST add+immediate ping
-app/api/links/[id]/route.ts   DELETE
-app/api/ping/route.ts         cron: ping ALL users' links
-app/api/ping-now/route.ts     manual single ping
-lib/auth.ts · store.ts · links.ts · ping.ts
-vercel.json                   cron schedule
+app/page.tsx                 landing + Google sign-in (+ error/config banners)
+app/dashboard/               protected dashboard (cards, stats, + Add modal)
+app/api/links[/[id]]         list / add / delete (per-user, authenticated)
+app/api/ping(-now)           cron (all users) + manual ping (own links)
+app/privacy · app/terms      required for Google Branding publish
+lib/auth|store|links|ping    NextAuth options · KV/file store · schemas · pinger
+public/                      favicon.svg/pngs, apple-touch-icon, manifest, robots
+scripts/make-icons.py        regenerates all PNG icons (stdlib only)
+vercel.json                  intentionally cron-free (external ticker instead)
 ```
+
+## Troubleshooting
+
+| Symptom | Cause → fix |
+| --- | --- |
+| `NO_SECRET` / page 500 (old builds showed `digest`) | `NEXTAUTH_SECRET` missing on Vercel → add (Production) → Redeploy |
+| `invalid_client (client secret is invalid)` | Secret in Vercel ≠ Google client → re-copy (or Reset) → Redeploy |
+| `redirect_uri_mismatch` (Google error page) | Add exact prod callback URI to Google client; wait ~5 min |
+| Bounced to landing after login (`?error=OAuthCallback`) | Callback failed — banner on page names it; usually items above |
+| `Request failed (500)` adding a link | No KV + read-only FS (fixed: `/tmp` fallback; connect KV for real) |
+| Amber "Temporary storage" banner | Connect Upstash Redis → Redeploy; banner disappears = persistent |
+| Ticker 401s | `?secret=` mismatch with Vercel `CRON_SECRET` |
+| `State cookie was missing` | Stale cookies mid-deploy — clear cookies, retry |
+
+## Cost
+
+| Piece | Plan | $ |
+| --- | --- | --- |
+| Vercel hosting | Hobby | 0 |
+| Upstash Redis | Free (~500K cmds/mo; app uses ~10K) | 0 |
+| cron-job.org ticker | Free | 0 |
+
+## License
+
+MIT — see [LICENSE](./LICENSE). Copyright (c) 2026 Akshay Patil.

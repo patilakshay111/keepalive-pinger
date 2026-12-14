@@ -2,6 +2,7 @@
   "name": "keepalive-pinger",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Keep Render / free-tier services awake by pinging them every 5 minutes. Per-user Google login + dashboard.",
   "scripts": {
     "dev": "next dev",
