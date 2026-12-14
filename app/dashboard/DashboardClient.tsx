@@ -11,11 +11,12 @@ import {
   X,
   Loader2,
   Globe,
-  Database,
-  CheckCircle2,
-  XCircle,
-  HelpCircle,
+  Check,
+  Copy,
   RefreshCw,
+  Gauge,
+  CircleCheck,
+  CircleX,
 } from "lucide-react";
 import type { MonitoredLink } from "@/lib/links";
 import { timeAgo } from "@/lib/links";
@@ -36,6 +37,63 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+function hostnameOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return url.replace(/^https?:\/\//, "").split("/")[0];
+  }
+}
+
+function SiteFavicon({ url }: { url: string }) {
+  const [failed, setFailed] = useState(false);
+  const host = hostnameOf(url);
+  if (!host || failed) {
+    return <Globe size={18} className="text-muted-foreground" aria-hidden />;
+  }
+  return (
+    <img
+      src={`https://www.google.com/s2/favicons?domain=${host}&sz=64`}
+      alt=""
+      width={18}
+      height={18}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      className="h-[18px] w-[18px] rounded-[4px]"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+function StatusPill({ link }: { link: MonitoredLink }) {
+  const styles =
+    link.lastStatus === "up"
+      ? "border-secondary/30 bg-secondary/10 text-secondary"
+      : link.lastStatus === "down"
+        ? "border-accent/40 bg-accent/10 text-accent"
+        : "border-border bg-muted text-muted-foreground";
+  const dot =
+    link.lastStatus === "up"
+      ? "bg-secondary"
+      : link.lastStatus === "down"
+        ? "bg-accent"
+        : "bg-muted-foreground";
+  const label =
+    link.lastStatus === "up"
+      ? `Online${link.lastStatusCode ? ` · ${link.lastStatusCode}` : ""}`
+      : link.lastStatus === "down"
+        ? `Down${link.lastStatusCode ? ` · ${link.lastStatusCode}` : ""}`
+        : "Pending";
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold ${styles}`}
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden />
+      {label}
+    </span>
+  );
+}
+
 export default function DashboardClient({ user, initialLinks, ephemeralStorage }: Props) {
   const [links, setLinks] = useState<MonitoredLink[]>(initialLinks);
   const [modalOpen, setModalOpen] = useState(false);
@@ -45,6 +103,8 @@ export default function DashboardClient({ user, initialLinks, ephemeralStorage }
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [pingingId, setPingingId] = useState<string | null>(null);
+  const [pingingAll, setPingingAll] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -121,11 +181,30 @@ export default function DashboardClient({ user, initialLinks, ephemeralStorage }
     }
   }
 
-  function statusIcon(s: MonitoredLink["lastStatus"]) {
-    if (s === "up") return <CheckCircle2 size={16} className="text-secondary" aria-label="up" />;
-    if (s === "down") return <XCircle size={16} className="text-accent" aria-label="down" />;
-    return <HelpCircle size={16} className="text-muted-foreground" aria-label="unknown" />;
+  async function handlePingAll() {
+    setPingingAll(true);
+    try {
+      const data = await api<{ links: MonitoredLink[] }>("/api/ping", { method: "POST" });
+      setLinks(data.links);
+      setNotice(`Pinged ${data.links.length} link${data.links.length === 1 ? "" : "s"}.`);
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Ping all failed");
+    } finally {
+      setPingingAll(false);
+    }
   }
+
+  async function copyUrl(link: MonitoredLink) {
+    try {
+      await navigator.clipboard.writeText(link.url);
+      setCopiedId(link.id);
+      setTimeout(() => setCopiedId((c) => (c === link.id ? null : c)), 1500);
+    } catch {
+      setNotice("Copy failed — long-press the link instead.");
+    }
+  }
+
+  const initial = (user.name ?? user.email).trim().charAt(0).toUpperCase() || "K";
 
   return (
     <main className="mx-auto min-h-screen w-full max-w-6xl px-5 pb-20 pt-6 sm:px-8">
@@ -136,18 +215,37 @@ export default function DashboardClient({ user, initialLinks, ephemeralStorage }
           </span>
           <div>
             <h1 className="text-lg font-bold leading-tight">KeepAlive</h1>
-            <p className="max-w-[60vw] truncate text-xs text-muted-foreground">{user.email}</p>
+            <p className="max-w-[60vw] truncate text-xs text-muted-foreground">
+              {user.name ? `${user.name} · ` : ""}
+              {user.email}
+            </p>
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {links.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void handlePingAll()}
+              disabled={pingingAll}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-sm font-semibold transition hover:border-ring disabled:cursor-wait disabled:opacity-60"
+            >
+              {pingingAll ? (
+                <Loader2 size={15} className="animate-spin" aria-hidden />
+              ) : (
+                <Zap size={15} className="text-secondary" aria-hidden />
+              )}
+              {pingingAll ? "Pinging…" : "Ping all"}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void refresh()}
             disabled={refreshing}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-sm font-medium transition hover:border-ring disabled:opacity-60"
+            title="Refresh statuses"
+            aria-label="Refresh statuses"
+            className="grid h-9 w-9 cursor-pointer place-items-center rounded-xl border border-border bg-card transition hover:border-ring disabled:opacity-60"
           >
             <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} aria-hidden />
-            {refreshing ? "Refreshing" : "Refresh"}
           </button>
           <button
             type="button"
@@ -156,6 +254,22 @@ export default function DashboardClient({ user, initialLinks, ephemeralStorage }
           >
             <Plus size={16} strokeWidth={2.75} aria-hidden /> Add link
           </button>
+          {user.image ? (
+            <img
+              src={user.image}
+              alt={user.name ?? user.email}
+              title={user.email}
+              referrerPolicy="no-referrer"
+              className="h-9 w-9 rounded-xl border border-border object-cover"
+            />
+          ) : (
+            <span
+              title={user.email}
+              className="grid h-9 w-9 place-items-center rounded-xl border border-border bg-muted text-sm font-bold text-secondary"
+            >
+              {initial}
+            </span>
+          )}
           <button
             type="button"
             onClick={() => void signOut({ callbackUrl: "/" })}
@@ -167,6 +281,21 @@ export default function DashboardClient({ user, initialLinks, ephemeralStorage }
           </button>
         </div>
       </header>
+
+      {ephemeralStorage && (
+        <div
+          role="alert"
+          className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm"
+        >
+          <Globe size={18} className="mt-0.5 shrink-0 text-amber-400" aria-hidden />
+          <p className="text-foreground">
+            <span className="font-bold">Temporary storage: </span>
+            Vercel KV isn&apos;t connected, so links live in temporary instance memory
+            and can vanish on redeploys. Connect it in Vercel → Storage → Upstash
+            Redis/KV, then redeploy.
+          </p>
+        </div>
+      )}
 
       {notice && (
         <div className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-sm">
@@ -182,31 +311,23 @@ export default function DashboardClient({ user, initialLinks, ephemeralStorage }
         </div>
       )}
 
-      {ephemeralStorage && (
-        <div
-          role="alert"
-          className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm"
-        >
-          <Database size={18} className="mt-0.5 shrink-0 text-amber-400" aria-hidden />
-          <p className="text-foreground">
-            <span className="font-bold">Temporary storage: </span>
-            Vercel KV isn&apos;t connected, so links live in temporary instance memory and
-            can vanish on redeploys. Connect it in Vercel → Storage → Upstash Redis/KV,
-            then redeploy.
-          </p>
-        </div>
-      )}
-
       <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Overview">
         {[
-          { label: "Monitored", value: String(stats.total) },
-          { label: "Online", value: String(stats.up) },
-          { label: "Down", value: String(stats.down) },
-          { label: "Avg latency", value: stats.avg == null ? "—" : `${stats.avg} ms` },
+          { label: "Monitored", value: String(stats.total), icon: <Globe size={16} aria-hidden /> },
+          { label: "Online", value: String(stats.up), icon: <CircleCheck size={16} aria-hidden /> },
+          { label: "Down", value: String(stats.down), icon: <CircleX size={16} aria-hidden /> },
+          {
+            label: "Avg latency",
+            value: stats.avg == null ? "—" : `${stats.avg} ms`,
+            icon: <Gauge size={16} aria-hidden />,
+          },
         ].map((s) => (
           <div key={s.label} className="rounded-2xl border border-border bg-card p-4">
-            <p className="text-2xl font-extrabold">{s.value}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{s.label}</p>
+            <span className="grid h-8 w-8 place-items-center rounded-lg bg-muted text-secondary">
+              {s.icon}
+            </span>
+            <p className="mt-2 text-2xl font-extrabold">{s.value}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{s.label}</p>
           </div>
         ))}
       </section>
@@ -243,52 +364,54 @@ export default function DashboardClient({ user, initialLinks, ephemeralStorage }
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-2.5">
-                  {statusIcon(link.lastStatus)}
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-muted">
+                    <SiteFavicon url={link.url} />
+                  </span>
                   <div className="min-w-0">
                     <h2 className="truncate text-sm font-bold" title={link.name}>
                       {link.name}
                     </h2>
-                    <a
-                      href={link.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="block truncate text-xs text-muted-foreground underline-offset-2 hover:underline"
-                      title={link.url}
-                    >
-                      {link.url.replace(/^https?:\/\//, "")}
-                    </a>
+                    <div className="flex items-center gap-1">
+                      <a
+                        href={link.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block truncate text-xs text-muted-foreground underline-offset-2 hover:underline"
+                        title={link.url}
+                      >
+                        {hostnameOf(link.url)}
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => void copyUrl(link)}
+                        title="Copy URL"
+                        aria-label={`Copy URL of ${link.name}`}
+                        className="cursor-pointer rounded p-1 text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                      >
+                        {copiedId === link.id ? (
+                          <Check size={13} className="text-secondary" aria-hidden />
+                        ) : (
+                          <Copy size={13} aria-hidden />
+                        )}
+                      </button>
+                    </div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void handleDelete(link.id)}
-                  title="Remove"
-                  aria-label={`Remove ${link.name}`}
-                  className="cursor-pointer rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted hover:text-accent"
-                >
-                  <Trash2 size={15} aria-hidden />
-                </button>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <StatusPill link={link} />
+                  <button
+                    type="button"
+                    onClick={() => void handleDelete(link.id)}
+                    title="Remove"
+                    aria-label={`Remove ${link.name}`}
+                    className="cursor-pointer rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted hover:text-accent"
+                  >
+                    <Trash2 size={15} aria-hidden />
+                  </button>
+                </div>
               </div>
 
               <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl bg-muted/70 px-2 py-2.5">
-                  <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Status</dt>
-                  <dd
-                    className={`mt-0.5 text-xs font-bold ${
-                      link.lastStatus === "up"
-                        ? "text-secondary"
-                        : link.lastStatus === "down"
-                          ? "text-accent"
-                          : "text-muted-foreground"
-                    }`}
-                  >
-                    {link.lastStatus === "up"
-                      ? `UP ${link.lastStatusCode ?? ""}`.trim()
-                      : link.lastStatus === "down"
-                        ? `DOWN ${link.lastStatusCode ?? ""}`.trim()
-                        : "PENDING"}
-                  </dd>
-                </div>
                 <div className="rounded-xl bg-muted/70 px-2 py-2.5">
                   <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Latency</dt>
                   <dd className="mt-0.5 text-xs font-bold">
@@ -299,7 +422,17 @@ export default function DashboardClient({ user, initialLinks, ephemeralStorage }
                   <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Checked</dt>
                   <dd className="mt-0.5 text-xs font-bold">{timeAgo(link.lastPingedAt)}</dd>
                 </div>
+                <div className="rounded-xl bg-muted/70 px-2 py-2.5">
+                  <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Added</dt>
+                  <dd className="mt-0.5 text-xs font-bold">{timeAgo(link.createdAt)}</dd>
+                </div>
               </dl>
+
+              {link.lastStatus === "down" && link.consecutiveFails > 0 && (
+                <p className="mt-2 text-[11px] font-medium text-accent">
+                  Unreachable for {link.consecutiveFails} check{link.consecutiveFails === 1 ? "" : "s"} in a row
+                </p>
+              )}
 
               <button
                 type="button"

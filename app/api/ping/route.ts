@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { getAllLinks, updateLinkResult } from "@/lib/store";
+import { getSessionSafe } from "@/lib/auth";
+import { normalizeEmail } from "@/lib/links";
+import { getAllLinks, getUserLinks, saveUserLinks, updateLinkResult } from "@/lib/store";
 import { pingUrl } from "@/lib/ping";
 
 export const dynamic = "force-dynamic";
@@ -61,4 +63,37 @@ export async function GET(req: Request) {
     down,
     at: new Date().toISOString(),
   });
+}
+
+/**
+ * POST /api/ping — authenticated "Ping all" from the dashboard.
+ * Pings only the signed-in user's own links and returns the fresh list.
+ */
+export async function POST() {
+  const { session, configError } = await getSessionSafe();
+  if (configError) return NextResponse.json({ error: configError }, { status: 503 });
+  const email = normalizeEmail(session?.user?.email);
+  if (!email) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const links = await getUserLinks(email);
+  let up = 0;
+  let down = 0;
+  const now = new Date().toISOString();
+  const updated = await Promise.all(
+    links.map(async (link) => {
+      const result = await pingUrl(link.url);
+      if (result.ok) up++;
+      else down++;
+      return {
+        ...link,
+        lastPingedAt: now,
+        lastStatus: (result.ok ? "up" : "down") as "up" | "down",
+        lastStatusCode: result.statusCode,
+        lastLatencyMs: result.latencyMs,
+        consecutiveFails: result.ok ? 0 : link.consecutiveFails + 1,
+      };
+    })
+  );
+  await saveUserLinks(email, updated);
+  return NextResponse.json({ ok: true, pinged: updated.length, up, down, links: updated });
 }
