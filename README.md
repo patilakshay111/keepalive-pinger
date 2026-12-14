@@ -19,9 +19,9 @@ no shared lists, no seeing other users' links.
 
 ## Screenshots
 
-| Landing (Google sign-in) | Dashboard (your links) | Mobile |
-| --- | --- | --- |
-| ![Landing page](docs/screenshots/landing.png) | ![Dashboard](docs/screenshots/dashboard.png) | ![Mobile view](docs/screenshots/mobile.png) |
+| Landing (Google sign-in) | Dashboard (your links) |
+| --- | --- |
+| ![Landing page](docs/screenshots/landing.jpg) | ![Dashboard](docs/screenshots/dashboard.png) |
 
 > To refresh these: open the live site, capture at 1440px (landing, dashboard) and
 > 390px (mobile), and save as the filenames above.
@@ -75,6 +75,20 @@ Dashboard ──► GET /api/links (own links) · POST /api/links (add + immedia
 | `NEXTAUTH_URL` | Vercel env | ✅ | `https://YOUR-APP.vercel.app` (prod) / `http://localhost:3000` (local) |
 | `NEXTAUTH_SECRET` | Vercel env | ✅ | `openssl rand -base64 32` — never commit |
 | `CRON_SECRET` | Vercel env + cron-job.org URL | ✅ | `openssl rand -hex 32` — protects `/api/ping` |
+
+### Generate the secrets (Windows PowerShell)
+
+```powershell
+# NEXTAUTH_SECRET — paste the output into Vercel
+[Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 }))
+
+# CRON_SECRET — paste into Vercel AND into the cron-job.org URL
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Git Bash / macOS alternatives: `openssl rand -base64 32` (secret) and
+`openssl rand -hex 32` (cron). Generate fresh values for prod — never reuse
+your local `.env.local` ones, never commit them.
 | `KV_REST_API_URL` / `KV_REST_API_TOKEN` **or** `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Vercel Storage connect | ✅ prod | Auto-injected when you connect Upstash Redis |
 
 ## Run locally
