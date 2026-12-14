@@ -1,5 +1,6 @@
 import GoogleProvider from "next-auth/providers/google";
-import type { NextAuthOptions } from "next-auth";
+import { getServerSession } from "next-auth";
+import type { NextAuthOptions, Session } from "next-auth";
 
 if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
   console.warn(
@@ -29,3 +30,37 @@ export const authOptions: NextAuthOptions = {
   },
   secret: process.env.NEXTAUTH_SECRET,
 };
+
+export function missingAuthEnv(): string[] {
+  const missing: string[] = [];
+  if (!process.env.GOOGLE_CLIENT_ID) missing.push("GOOGLE_CLIENT_ID");
+  if (!process.env.GOOGLE_CLIENT_SECRET) missing.push("GOOGLE_CLIENT_SECRET");
+  if (!process.env.NEXTAUTH_SECRET) missing.push("NEXTAUTH_SECRET");
+  if (!process.env.NEXTAUTH_URL) missing.push("NEXTAUTH_URL");
+  return missing;
+}
+
+export type SessionResult =
+  | { session: Session | null; configError: null }
+  | { session: null; configError: string };
+
+/**
+ * getServerSession throws (500s the page) when the server is misconfigured
+ * (e.g. NEXTAUTH_SECRET missing in production). This wrapper converts that
+ * into a renderable error so the UI can tell the deployer exactly what's wrong.
+ */
+export async function getSessionSafe(): Promise<SessionResult> {
+  try {
+    const session = await getServerSession(authOptions);
+    return { session, configError: null };
+  } catch {
+    const missing = missingAuthEnv();
+    return {
+      session: null,
+      configError:
+        missing.length > 0
+          ? `Auth is not configured on the server. Missing env var(s): ${missing.join(", ")}. Add them in Vercel → Settings → Environment Variables (Production) and Redeploy.`
+          : "Auth failed to initialize on the server. Check the deployment logs.",
+    };
+  }
+}

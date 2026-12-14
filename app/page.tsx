@@ -1,15 +1,26 @@
-import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
-import { authOptions } from "@/lib/auth";
+import { getSessionSafe } from "@/lib/auth";
 import SignInButton from "./SignInButton";
-import { Activity, Timer, ShieldCheck, Plus, ArrowRight, Radio } from "lucide-react";
+import { Activity, Timer, ShieldCheck, Plus, ArrowRight, Radio, AlertTriangle } from "lucide-react";
 
 export default async function Home() {
-  const session = await getServerSession(authOptions);
+  const { session, configError } = await getSessionSafe();
   if (session?.user?.email) redirect("/dashboard");
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-5 pb-16 pt-6 sm:px-8">
+      {configError && (
+        <div
+          role="alert"
+          className="mb-5 flex items-start gap-3 rounded-2xl border border-accent/50 bg-accent/10 px-4 py-3 text-sm"
+        >
+          <AlertTriangle size={18} className="mt-0.5 shrink-0 text-accent" aria-hidden />
+          <p className="text-foreground">
+            <span className="font-bold">Server misconfigured: </span>
+            {configError}
+          </p>
+        </div>
+      )}
       <header className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary text-black shadow-glow">

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { getSessionSafe } from "@/lib/auth";
 import { CreateLinkSchema, displayNameFor, linkId, normalizeEmail } from "@/lib/links";
 import { getUserLinks, saveUserLinks } from "@/lib/store";
 import { pingUrl } from "@/lib/ping";
@@ -8,7 +7,8 @@ import { pingUrl } from "@/lib/ping";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const session = await getServerSession(authOptions);
+  const { session, configError } = await getSessionSafe();
+  if (configError) return NextResponse.json({ error: configError }, { status: 503 });
   const email = normalizeEmail(session?.user?.email);
   if (!email) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const links = await getUserLinks(email);
@@ -16,7 +16,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
+  const { session, configError } = await getSessionSafe();
+  if (configError) return NextResponse.json({ error: configError }, { status: 503 });
   const email = normalizeEmail(session?.user?.email);
   if (!email) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

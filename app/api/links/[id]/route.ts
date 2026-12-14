@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { getSessionSafe } from "@/lib/auth";
 import { normalizeEmail } from "@/lib/links";
 import { getUserLinks, saveUserLinks } from "@/lib/store";
 
@@ -10,7 +9,8 @@ export async function DELETE(
   _req: Request,
   { params }: { params: { id: string } }
 ) {
-  const session = await getServerSession(authOptions);
+  const { session, configError } = await getSessionSafe();
+  if (configError) return NextResponse.json({ error: configError }, { status: 503 });
   const email = normalizeEmail(session?.user?.email);
   if (!email) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
