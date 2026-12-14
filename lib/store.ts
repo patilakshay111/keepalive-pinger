@@ -1,4 +1,5 @@
 import { promises as fs } from "fs";
+import os from "os";
 import path from "path";
 import type { MonitoredLink } from "./links";
 import { normalizeEmail } from "./links";
@@ -16,8 +17,17 @@ async function getKv() {
   return kvPromise;
 }
 
-const DATA_DIR = path.join(process.cwd(), ".data");
-const DATA_FILE = path.join(DATA_DIR, "store.json");
+// Local dev: persistent file in the repo. Vercel serverless: filesystem is
+// read-only except /tmp, so use it as a degraded per-instance store until
+// Vercel KV is connected (see README). Never 500s on write.
+const DATA_FILE = process.env.VERCEL
+  ? path.join(os.tmpdir(), "keepalive-store.json")
+  : path.join(process.cwd(), ".data", "store.json");
+
+export function storageMode(): "kv" | "local-file" | "ephemeral-tmp" {
+  if (kvConfigured) return "kv";
+  return process.env.VERCEL ? "ephemeral-tmp" : "local-file";
+}
 
 type FileStore = {
   users: string[];
@@ -41,8 +51,18 @@ async function readFileStore(): Promise<FileStore> {
 }
 
 async function writeFileStore(store: FileStore): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(DATA_FILE, JSON.stringify(store, null, 2), "utf-8");
+  try {
+    await fs.mkdir(path.dirname(DATA_FILE), { recursive: true });
+    await fs.writeFile(DATA_FILE, JSON.stringify(store, null, 2), "utf-8");
+  } catch (err) {
+    console.error(
+      "[store] file write failed — connect Vercel KV (Storage tab) for persistent storage.",
+      err
+    );
+    throw new Error(
+      "Storage unavailable. Connect Vercel KV (Storage → Upstash Redis) and redeploy."
+    );
+  }
 }
 
 const linksKey = (email: string) => `keepalive:links:${normalizeEmail(email)}`;

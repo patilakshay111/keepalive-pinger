@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSessionSafe } from "@/lib/auth";
-import { getUserLinks } from "@/lib/store";
+import { getUserLinks, storageMode } from "@/lib/store";
 import DashboardClient from "./DashboardClient";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +36,7 @@ export default async function DashboardPage() {
         image: session.user.image ?? null,
       }}
       initialLinks={initialLinks}
+      ephemeralStorage={storageMode() === "ephemeral-tmp"}
     />
   );
 }

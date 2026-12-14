@@ -11,6 +11,7 @@ import {
   X,
   Loader2,
   Globe,
+  Database,
   CheckCircle2,
   XCircle,
   HelpCircle,
@@ -22,6 +23,7 @@ import { timeAgo } from "@/lib/links";
 type Props = {
   user: { name: string | null; email: string; image: string | null };
   initialLinks: MonitoredLink[];
+  ephemeralStorage: boolean;
 };
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
@@ -34,7 +36,7 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
-export default function DashboardClient({ user, initialLinks }: Props) {
+export default function DashboardClient({ user, initialLinks, ephemeralStorage }: Props) {
   const [links, setLinks] = useState<MonitoredLink[]>(initialLinks);
   const [modalOpen, setModalOpen] = useState(false);
   const [url, setUrl] = useState("");
@@ -177,6 +179,21 @@ export default function DashboardClient({ user, initialLinks }: Props) {
           >
             <X size={15} aria-hidden />
           </button>
+        </div>
+      )}
+
+      {ephemeralStorage && (
+        <div
+          role="alert"
+          className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm"
+        >
+          <Database size={18} className="mt-0.5 shrink-0 text-amber-400" aria-hidden />
+          <p className="text-foreground">
+            <span className="font-bold">Temporary storage: </span>
+            Vercel KV isn&apos;t connected, so links live in temporary instance memory and
+            can vanish on redeploys. Connect it in Vercel → Storage → Upstash Redis/KV,
+            then redeploy.
+          </p>
         </div>
       )}
 
