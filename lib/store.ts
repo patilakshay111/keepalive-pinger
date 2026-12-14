@@ -4,17 +4,30 @@ import path from "path";
 import type { MonitoredLink } from "./links";
 import { normalizeEmail } from "./links";
 
-const kvConfigured =
-  !!process.env.KV_REST_API_URL && !!process.env.KV_REST_API_TOKEN;
-
-type KvModule = typeof import("@vercel/kv");
-let kvPromise: Promise<KvModule["kv"]> | null = null;
-async function getKv() {
-  if (!kvConfigured) throw new Error("KV not configured");
-  if (!kvPromise) {
-    kvPromise = import("@vercel/kv").then((m) => m.kv);
+/** Supports both the classic Vercel KV vars and the newer Marketplace
+ *  Upstash Redis vars — whichever the Storage integration injected. */
+function kvConfig(): { url: string; token: string } | null {
+  if (process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN) {
+    return { url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN };
   }
-  return kvPromise;
+  if (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN) {
+    return {
+      url: process.env.UPSTASH_REDIS_REST_URL,
+      token: process.env.UPSTASH_REDIS_REST_TOKEN,
+    };
+  }
+  return null;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let kvClient: any | null = null;
+async function getKv() {
+  if (kvClient) return kvClient;
+  const cfg = kvConfig();
+  if (!cfg) throw new Error("KV not configured");
+  const { createClient } = await import("@vercel/kv");
+  kvClient = createClient(cfg);
+  return kvClient;
 }
 
 // Local dev: persistent file in the repo. Vercel serverless: filesystem is
@@ -25,7 +38,7 @@ const DATA_FILE = process.env.VERCEL
   : path.join(process.cwd(), ".data", "store.json");
 
 export function storageMode(): "kv" | "local-file" | "ephemeral-tmp" {
-  if (kvConfigured) return "kv";
+  if (kvConfig()) return "kv";
   return process.env.VERCEL ? "ephemeral-tmp" : "local-file";
 }
 
